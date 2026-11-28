@@ -1,0 +1,412 @@
+name: Build NEXORA OS APK
+
+on: [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Create Android project from this single workflow file
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/nexora/os app/src/main/res/values app/src/main/res/drawable
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "NEXORA-OS"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+          }
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.nexora.os"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.nexora.os"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#B45CFF</item>
+                  <item name="android:statusBarColor">#080713</item>
+                  <item name="android:navigationBarColor">#080713</item>
+                  <item name="android:windowLightStatusBar">false</item>
+                  <item name="android:windowBackground">#080713</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="true"
+                  android:label="NEXORA OS"
+                  android:theme="@style/AppTheme"
+                  android:supportsRtl="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/nexora/os/MainActivity.kt <<'EOF'
+          package com.nexora.os
+
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.view.View
+          import android.widget.*
+          import android.content.Context
+
+          class MainActivity : Activity() {
+              private val bg = Color.rgb(8, 7, 19)
+              private val panel = Color.rgb(23, 18, 45)
+              private val purple = Color.rgb(174, 75, 255)
+              private val cyan = Color.rgb(35, 190, 255)
+              private val green = Color.rgb(35, 220, 160)
+              private val prefs by lazy { getSharedPreferences("nexora_data", Context.MODE_PRIVATE) }
+              private lateinit var root: LinearLayout
+              private lateinit var content: LinearLayout
+              private var page = "داشبورد"
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = bg
+                  window.navigationBarColor = bg
+                  showSplash()
+              }
+
+              private fun showSplash() {
+                  val box = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setBackgroundColor(bg)
+                      setPadding(28, 28, 28, 28)
+                  }
+                  val logo = text("N", 82, purple, true).apply { gravity = Gravity.CENTER }
+                  box.addView(logo)
+                  box.addView(text("NEXORA OS", 27, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+                  box.addView(text("LIVE BETTER. GROW STRONGER.", 12, 0xFFBDA5E8.toInt()).apply { gravity = Gravity.CENTER })
+                  val progress = ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(purple) }
+                  val lp = LinearLayout.LayoutParams(54, 54)
+                  lp.topMargin = 28
+                  box.addView(progress, lp)
+                  setContentView(box)
+                  android.os.Handler(mainLooper).postDelayed({ render("داشبورد") }, 1100)
+              }
+
+              private fun text(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
+                  TextView(this).apply {
+                      text = value
+                      textSize = size
+                      setTextColor(color)
+                      gravity = Gravity.CENTER_VERTICAL
+                      if (bold) setTypeface(typeface, Typeface.BOLD)
+                  }
+
+              private fun button(label: String, action: () -> Unit): TextView =
+                  TextView(this).apply {
+                      text = label
+                      textSize = 15f
+                      setTextColor(Color.WHITE)
+                      gravity = Gravity.CENTER
+                      setPadding(16, 15, 16, 15)
+                      setBackgroundColor(panel)
+                      isClickable = true
+                      isFocusable = true
+                      setOnClickListener { action() }
+                  }
+
+              private fun card(title: String, body: String): LinearLayout {
+                  val c = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(17, 14, 17, 14)
+                      setBackgroundColor(panel)
+                  }
+                  c.addView(text(title, 17f, purple, true))
+                  c.addView(text(body, 14f, Color.WHITE).apply { setPadding(0, 8, 0, 0) })
+                  val lp = LinearLayout.LayoutParams(-1, -2)
+                  lp.setMargins(0, 7, 0, 7)
+                  c.layoutParams = lp
+                  return c
+              }
+
+              private fun render(target: String) {
+                  page = target
+                  root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setBackgroundColor(bg)
+                      setPadding(16, 12, 16, 8)
+                  }
+                  val header = LinearLayout(this).apply {
+                      gravity = Gravity.CENTER_VERTICAL
+                      orientation = LinearLayout.HORIZONTAL
+                  }
+                  header.addView(text("✦ NEXORA", 23f, purple, true), LinearLayout.LayoutParams(0, -2, 1f))
+                  header.addView(button("⚙") { openSettings() })
+                  root.addView(header)
+                  root.addView(text("سیستم هوشمند توسعه فردی", 12f, 0xFFBCA9D9.toInt()))
+                  root.addView(text(target, 24f, Color.WHITE, true).apply { setPadding(0, 17, 0, 10) })
+
+                  val scroll = ScrollView(this)
+                  content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  scroll.addView(content)
+                  root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+                  when (target) {
+                      "داشبورد" -> dashboard()
+                      "دستیار هوشمند" -> coach()
+                      "برنامه‌ریزی" -> planner()
+                      "عادت‌ها" -> habits()
+                      "اهداف" -> goals()
+                      "تمرکز" -> focus()
+                      "یادگیری" -> learning()
+                      "سلامت" -> wellness()
+                      "مالی" -> finance()
+                      "آمار" -> analytics()
+                      "تنظیمات" -> settings()
+                      else -> dashboard()
+                  }
+                  val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                  listOf("خانه" to "داشبورد", "AI" to "دستیار هوشمند", "هدف" to "اهداف", "عادت" to "عادت‌ها", "بیشتر" to "آمار").forEach { (label, dest) ->
+                      nav.addView(button(label) { render(dest) }, LinearLayout.LayoutParams(0, -2, 1f))
+                  }
+                  root.addView(nav)
+                  setContentView(root)
+              }
+
+              private fun dashboard() {
+                  val score = prefs.getInt("score", 72)
+                  content.addView(card("خوش آمدی 👋", "هر روز یک قدم کوچک؛ یک تغییر بزرگ."))
+                  content.addView(card("شاخص پیشرفت", "$score٪  •  ${if (score >= 80) "عالی پیش می‌روی" else "در مسیر پیشرفت"}"))
+                  content.addView(card("خلاصه امروز", "کارهای انجام‌شده: ${prefs.getInt("done", 0)}  |  عادت‌های فعال: ${prefs.getInt("habits", 2)}"))
+                  content.addView(button("＋ افزودن کار جدید") { addItem("کار جدید", "کارها") })
+                  content.addView(button("شروع تمرکز ۲۵ دقیقه‌ای") { render("تمرکز") })
+                  listOf("دستیار هوشمند", "برنامه‌ریزی", "عادت‌ها", "اهداف", "یادگیری", "سلامت", "مالی", "آمار").forEach { dest ->
+                      content.addView(button("✦  $dest") { render(dest) })
+                  }
+              }
+
+              private fun coach() {
+                  content.addView(card("NEXORA AI COACH", "مربی آفلاین شما برای برنامه‌ریزی و ایجاد عادت‌های بهتر."))
+                  content.addView(button("برای امروز پیشنهاد بده") {
+                      dialog("پیشنهاد مربی", "۱) یک هدف کوچک انتخاب کن.\n۲) ۲۵ دقیقه بدون حواس‌پرتی کار کن.\n۳) در پایان روز پیشرفتت را ثبت کن.")
+                  })
+                  content.addView(button("وقتی انگیزه ندارم چه کنم؟") {
+                      dialog("پیشنهاد", "کار را به یک قدم بسیار کوچک تقسیم کن و فقط همان قدم اول را انجام بده.")
+                  })
+                  content.addView(button("ساخت برنامه شخصی") { addItem("هدف امروز", "اهداف") })
+                  content.addView(text("توجه: این نسخه مربی داخلی و آفلاین دارد؛ برای پاسخ‌گویی هوش مصنوعی آنلاین، اتصال امن به سرویس AI و کلید API لازم است.", 12f, 0xFFFFCC80.toInt()))
+              }
+
+              private fun planner() {
+                  content.addView(card("برنامه امروز", "کارهایت را اضافه کن و پس از انجام علامت بزن."))
+                  showItems("کارها")
+                  content.addView(button("＋ افزودن برنامه") { addItem("برنامه", "کارها") })
+              }
+
+              private fun habits() {
+                  content.addView(card("ردیابی عادت‌ها", "عادت‌های کوچک، نتیجه‌های ماندگار."))
+                  showItems("عادت‌ها")
+                  content.addView(button("＋ افزودن عادت") { addItem("عادت جدید", "عادت‌ها") })
+                  content.addView(button("ثبت انجام عادت") {
+                      prefs.edit().putInt("habits", prefs.getInt("habits", 2) + 1).putInt("score", (prefs.getInt("score", 72) + 1).coerceAtMost(100)).apply()
+                      render("عادت‌ها")
+                  })
+              }
+
+              private fun goals() {
+                  content.addView(card("اهداف بلندمدت", "هدف را به قدم‌های قابل انجام تبدیل کن."))
+                  showItems("اهداف")
+                  content.addView(button("＋ افزودن هدف") { addItem("هدف جدید", "اهداف") })
+              }
+
+              private fun focus() {
+                  content.addView(card("حالت تمرکز", "تایمر ساده پومودورو • ۲۵ دقیقه تمرکز"))
+                  content.addView(button("شروع تایمر ۲۵ دقیقه‌ای") {
+                      dialog("تمرکز شروع شد", "برای ۲۵ دقیقه روی یک کار بمان. تایمر این نسخه نمایشی است و با بستن صفحه متوقف می‌شود.")
+                  })
+                  content.addView(button("ثبت جلسه تمرکز") {
+                      prefs.edit().putInt("done", prefs.getInt("done", 0) + 1).apply()
+                      dialog("ثبت شد", "جلسه تمرکز به آمار امروز اضافه شد.")
+                  })
+              }
+
+              private fun learning() {
+                  content.addView(card("مرکز یادگیری", "برای رشد مهارت‌ها، زمان کوتاهی را هر روز به یادگیری اختصاص بده."))
+                  listOf("مطالعه کتاب", "یادگیری زبان", "مهارت دیجیتال", "یادداشت‌برداری").forEach {
+                      content.addView(button("＋ $it") { addItem(it, "یادگیری") })
+                  }
+                  showItems("یادگیری")
+              }
+
+              private fun wellness() {
+                  content.addView(card("سلامت و تندرستی", "یادآوری‌های ساده برای تعادل روزانه."))
+                  content.addView(button("ثبت یک لیوان آب") {
+                      val n = prefs.getInt("water", 0) + 1
+                      prefs.edit().putInt("water", n).apply()
+                      dialog("آب امروز", "$n لیوان ثبت شده است.")
+                  })
+                  content.addView(button("ثبت فعالیت بدنی") { addItem("فعالیت بدنی", "سلامت") })
+                  content.addView(button("ثبت حال امروز") { addItem("حال امروز", "سلامت") })
+                  content.addView(card("آب امروز", "${prefs.getInt("water", 0)} لیوان ثبت شده"))
+              }
+
+              private fun finance() {
+                  content.addView(card("مدیریت مالی شخصی", "ثبت ساده درآمد و هزینه؛ اطلاعات روی همین دستگاه ذخیره می‌شود."))
+                  content.addView(button("＋ ثبت درآمد") { addItem("درآمد", "مالی") })
+                  content.addView(button("＋ ثبت هزینه") { addItem("هزینه", "مالی") })
+                  showItems("مالی")
+              }
+
+              private fun analytics() {
+                  content.addView(card("تحلیل عملکرد", "امتیاز پیشرفت: ${prefs.getInt("score", 72)}٪"))
+                  content.addView(card("کارهای تکمیل‌شده", "${prefs.getInt("done", 0)}"))
+                  content.addView(card("عادت‌های ثبت‌شده", "${prefs.getInt("habits", 2)}"))
+                  content.addView(card("آب مصرف‌شده امروز", "${prefs.getInt("water", 0)} لیوان"))
+                  content.addView(button("افزایش امتیاز با ثبت پیشرفت") {
+                      prefs.edit().putInt("score", (prefs.getInt("score", 72) + 1).coerceAtMost(100)).apply()
+                      render("آمار")
+                  })
+              }
+
+              private fun settings() {
+                  content.addView(card("تنظیمات برنامه", "اطلاعات برنامه به‌صورت محلی ذخیره می‌شود."))
+                  content.addView(button("پاک کردن اطلاعات برنامه") {
+                      AlertDialog.Builder(this).setTitle("پاک کردن اطلاعات؟")
+                          .setMessage("همه کارها و آمار ذخیره‌شده حذف می‌شوند.")
+                          .setNegativeButton("انصراف", null)
+                          .setPositiveButton("پاک کن") { _, _ -> prefs.edit().clear().apply(); render("داشبورد") }.show()
+                  })
+                  content.addView(button("درباره NEXORA OS") { dialog("NEXORA OS", "نسخه 1.0.0 • Personal Development System") })
+              }
+
+              private fun addItem(title: String, category: String) {
+                  val input = EditText(this).apply { hint = "عنوان را وارد کن"; setTextColor(Color.WHITE); setHintTextColor(0xFFBBAACF.toInt()) }
+                  AlertDialog.Builder(this).setTitle(title).setView(input)
+                      .setNegativeButton("لغو", null)
+                      .setPositiveButton("ذخیره") { _, _ ->
+                          val value = input.text.toString().trim()
+                          if (value.isNotEmpty()) {
+                              val key = "list_$category"
+                              val old = prefs.getString(key, "") ?: ""
+                              prefs.edit().putString(key, (old + value + "\n")).apply()
+                              render(categoryToPage(category))
+                          }
+                      }.show()
+              }
+
+              private fun categoryToPage(category: String) = when(category) {
+                  "کارها" -> "برنامه‌ریزی"
+                  "عادت‌ها" -> "عادت‌ها"
+                  "اهداف" -> "اهداف"
+                  "یادگیری" -> "یادگیری"
+                  "سلامت" -> "سلامت"
+                  "مالی" -> "مالی"
+                  else -> "داشبورد"
+              }
+
+              private fun showItems(category: String) {
+                  val lines = (prefs.getString("list_$category", "") ?: "").lines().filter { it.isNotBlank() }
+                  if (lines.isEmpty()) content.addView(card("هنوز موردی ثبت نشده", "از دکمه افزودن برای شروع استفاده کن."))
+                  lines.forEachIndexed { index, item ->
+                      content.addView(button("☐  $item     ✓") {
+                          prefs.edit().putInt("done", prefs.getInt("done", 0) + 1).apply()
+                          val updated = lines.filterIndexed { i, _ -> i != index }.joinToString("\n", postfix = "\n")
+                          prefs.edit().putString("list_$category", updated).apply()
+                          render(categoryToPage(category))
+                      })
+                  }
+              }
+
+              private fun openSettings() = render("تنظیمات")
+
+              private fun dialog(title: String, message: String) {
+                  AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("باشه", null).show()
+              }
+          }
+          EOF
+
+      - name: Install Gradle
+        run: |
+          curl -L https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+
+      - name: Build debug APK
+        run: /tmp/gradle-8.9/bin/gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-OS-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
